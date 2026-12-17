@@ -1062,11 +1062,12 @@
     <section class="hero" id="home">
 
         <video class="hero-video"
+               id="heroVideo"
                autoplay
                muted
                loop
                playsinline
-               preload="metadata">
+               preload="auto">
             <source src="assets/showreel.mp4" type="video/mp4">
         </video>
 
@@ -1226,7 +1227,7 @@
                  data-video="assets/exp-boxzaracing.mp4"
                  data-tiktok="https://www.tiktok.com/@180.02k"
                  data-desc="Hover to preview — click to watch behind-the-scenes and track coverage from BOXZARACING.">
-                <video muted loop playsinline preload="metadata">
+                <video muted loop playsinline preload="none">
                     <source src="assets/exp-boxzaracing.mp4#t=0.1" type="video/mp4">
                 </video>
                 <div class="exp-media-overlay">
@@ -1262,7 +1263,7 @@
                  data-video="assets/exp-180.mp4"
                  data-tiktok="https://www.tiktok.com/@180.02k"
                  data-desc="Hover to preview — click to watch rolling shots and independent production highlights from 180.02k.">
-                <video muted loop playsinline preload="metadata">
+                <video muted loop playsinline preload="none">
                     <source src="assets/exp-180.mp4#t=0.1" type="video/mp4">
                 </video>
                 <div class="exp-media-overlay">
@@ -1319,7 +1320,7 @@
                        muted
                        loop
                        playsinline
-                       preload="metadata">
+                       preload="none">
                     <source src="assets/work-motorsport.mp4" type="video/mp4">
                 </video>
 
@@ -1352,7 +1353,7 @@
                        muted
                        loop
                        playsinline
-                       preload="metadata">
+                       preload="none">
                     <source src="assets/work-carculture.mp4#t=0.1" type="video/mp4">
                 </video>
 
@@ -1385,7 +1386,7 @@
                        muted
                        loop
                        playsinline
-                       preload="metadata">
+                       preload="none">
                     <source src="assets/work-events.mp4#t=0.1" type="video/mp4">
                 </video>
 
@@ -1418,7 +1419,7 @@
                        muted
                        loop
                        playsinline
-                       preload="metadata">
+                       preload="none">
                     <source src="assets/work-social.mp4#t=0.1" type="video/mp4">
                 </video>
 
@@ -1461,7 +1462,7 @@
                        muted
                        loop
                        playsinline
-                       preload="metadata">
+                       preload="none">
                     <source src="assets/social-vertical-1.mp4#t=0.1" type="video/mp4">
                 </video>
 
@@ -1494,7 +1495,7 @@
                        muted
                        loop
                        playsinline
-                       preload="metadata">
+                       preload="none">
                     <source src="assets/social-vertical-2.mp4#t=0.1" type="video/mp4">
                 </video>
 
@@ -1527,7 +1528,7 @@
                        muted
                        loop
                        playsinline
-                       preload="metadata">
+                       preload="none">
                     <source src="assets/social-vertical-3.mp4#t=0.1" type="video/mp4">
                 </video>
 
@@ -1686,6 +1687,93 @@
         const modalClose = document.getElementById('modalClose');
         const socialSubhead = document.getElementById('socialSubhead');
         const verticalGrid = document.querySelector('.work-grid-vertical');
+        const heroVideo = document.getElementById('heroVideo');
+
+        // โหลด Hero ก่อน แล้วค่อยๆ โหลดวิดีโอด้านล่างเรียงลงมาทีละตัวโดยไม่ต้องรอให้เลื่อนถึง
+        const orderedVideos = Array.from(document.querySelectorAll('.exp-media-box video, .work-card video'));
+        const pendingQueue = [...orderedVideos];
+        let isSequentialLoading = false;
+
+        function loadSingleVideo(videoEl) {
+            return new Promise((resolve) => {
+                if (!videoEl || videoEl.dataset.queuedLoaded === 'true') {
+                    resolve();
+                    return;
+                }
+                videoEl.dataset.queuedLoaded = 'true';
+
+                let settled = false;
+                const done = () => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(fallbackTimer);
+                    videoEl.removeEventListener('loadeddata', done);
+                    videoEl.removeEventListener('canplay', done);
+                    videoEl.removeEventListener('error', done);
+                    resolve();
+                };
+
+                const fallbackTimer = setTimeout(done, 1500);
+                videoEl.addEventListener('loadeddata', done, { once: true });
+                videoEl.addEventListener('canplay', done, { once: true });
+                videoEl.addEventListener('error', done, { once: true });
+
+                videoEl.preload = 'metadata';
+                videoEl.load();
+            });
+        }
+
+        function prioritizeVideo(videoEl) {
+            if (!videoEl || videoEl.dataset.queuedLoaded === 'true') return;
+            const idx = pendingQueue.indexOf(videoEl);
+            if (idx > 0) {
+                pendingQueue.splice(idx, 1);
+                pendingQueue.unshift(videoEl);
+            }
+            if (!isSequentialLoading) {
+                runSequentialQueue();
+            }
+        }
+
+        async function runSequentialQueue() {
+            if (isSequentialLoading) return;
+            isSequentialLoading = true;
+
+            while (pendingQueue.length > 0) {
+                const nextVideo = pendingQueue.shift();
+                if (!nextVideo || nextVideo.dataset.queuedLoaded === 'true') continue;
+                await loadSingleVideo(nextVideo);
+                await new Promise((r) => setTimeout(r, 200));
+            }
+
+            isSequentialLoading = false;
+        }
+
+        function startBelowHeroQueue() {
+            runSequentialQueue();
+        }
+
+        if (heroVideo) {
+            let heroStarted = false;
+            const triggerHeroDone = () => {
+                if (heroStarted) return;
+                heroStarted = true;
+                clearTimeout(heroFallback);
+                startBelowHeroQueue();
+            };
+
+            const heroFallback = setTimeout(triggerHeroDone, 2500);
+
+            if (heroVideo.readyState >= 2) {
+                triggerHeroDone();
+            } else {
+                heroVideo.addEventListener('loadeddata', triggerHeroDone, { once: true });
+                heroVideo.addEventListener('canplay', triggerHeroDone, { once: true });
+                heroVideo.addEventListener('error', triggerHeroDone, { once: true });
+            }
+        } else {
+            window.addEventListener('load', startBelowHeroQueue, { once: true });
+        }
 
         function openVideoModal(triggerEl, previewVideo) {
             const videoSrc = triggerEl.dataset.video;
@@ -1710,6 +1798,7 @@
 
             card.addEventListener('mouseenter', () => {
                 if (!previewVideo) return;
+                prioritizeVideo(previewVideo);
                 previewVideo.play().then(() => {
                     card.classList.add('is-playing');
                 }).catch(() => {});
@@ -1719,11 +1808,11 @@
                 if (!previewVideo) return;
                 previewVideo.pause();
                 previewVideo.currentTime = 0;
-                previewVideo.load();
                 card.classList.remove('is-playing');
             });
 
             card.addEventListener('click', () => {
+                prioritizeVideo(previewVideo);
                 openVideoModal(card, previewVideo);
             });
         });
@@ -1733,6 +1822,7 @@
 
             box.addEventListener('mouseenter', () => {
                 if (!previewVideo) return;
+                prioritizeVideo(previewVideo);
                 previewVideo.play().catch(() => {});
             });
 
@@ -1740,10 +1830,10 @@
                 if (!previewVideo) return;
                 previewVideo.pause();
                 previewVideo.currentTime = 0;
-                previewVideo.load();
             });
 
             box.addEventListener('click', () => {
+                prioritizeVideo(previewVideo);
                 openVideoModal(box, previewVideo);
             });
         });
@@ -1757,6 +1847,9 @@
                 cards.forEach((card) => {
                     const match = filter === 'all' || card.dataset.category === filter;
                     card.classList.toggle('is-hidden', !match);
+                    if (match) {
+                        prioritizeVideo(card.querySelector('.work-media'));
+                    }
                 });
 
                 const showVertical = filter === 'all' || filter === 'social';
